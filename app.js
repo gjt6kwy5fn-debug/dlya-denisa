@@ -1,3 +1,6 @@
+window.__errshow = m => { try { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#300;color:#fff;font:13px sans-serif;padding:10px;border-radius:8px'; d.textContent = '⚠ ' + m; document.body.appendChild(d) } catch {} };
+window.addEventListener('error', e => window.__errshow((e.message || 'ошибка') + ' @' + (e.lineno || '')));
+window.addEventListener('unhandledrejection', e => window.__errshow('promise: ' + ((e.reason && (e.reason.message || e.reason)) || '')));
 'use strict';
 /* Адвент-календарь. Всё личное хранится зашифрованным (AES-GCM).
    config.json — соли и «обёрнутые» ключи; data.enc — основное; data18.enc — 18+; media/*.bin — зашифрованные фото/видео. */
