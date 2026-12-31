@@ -299,11 +299,12 @@ const Story = {
     if (st.music && st.music.f) {
       music = E('audio', { loop: true }); mediaURL(st.music, false).then(u => { music.src = u; music.play().catch(() => {}) });
     }
-    const done = () => { clearTimeout(timer); if (music) music.pause(); wrapEl.remove(); LS.set('storySeen', true); showGrid() };
+    const done = () => { clearTimeout(timer); if (music) music.pause(); wrapEl.querySelectorAll('audio,video').forEach(x => { try { x.pause() } catch {} }); wrapEl.remove(); LS.set('storySeen', true); showGrid() };
     const prog = E('div', { class: 'prog' }, slides.map(() => E('i', {}, E('b'))));
     const show = () => {
       clearTimeout(timer);
-      [...wrapEl.querySelectorAll('.media,.txt,.center,.full')].forEach(e => e.remove());
+      wrapEl.querySelectorAll('audio,video').forEach(x => { try { x.pause() } catch {} });
+      [...wrapEl.querySelectorAll('.media,.txt,.center,.full,.snd')].forEach(e => e.remove());
       [...prog.children].forEach((p, k) => { p.className = k < i ? 'done' : ''; p.firstChild.style.transition = 'none'; p.firstChild.style.width = k < i ? '100%' : '0' });
       const sl = slides[i];
       if (sl.kind === 'intro' || sl.kind === 'outro') {
@@ -328,13 +329,33 @@ const Story = {
       const s = sl.s; const ms = s.media || [];
       const mBox = E('div', { class: 'media fade' + (ms.length > 1 ? ' multi' : '') });
       if (!ms.length) mBox.append(E('div', { class: 'cap' }, '[пустой слот — добавь фото в редакторе]'));
-      ms.forEach(m => { const el = mediaEl(m, sl.adult, { controls: false, auto: true }); mBox.append(el) });
+      const am = ms.find(m => m.k === 'aud'); let av = null, sndBtn = null;
+      if (am) {
+        mBox.style.cssText = bg(s.bg || 'assets/c16.jpg', 'linear-gradient(rgba(42,5,12,.45),rgba(42,5,12,.88))') + ';background-size:cover;background-position:center';
+        av = E('audio', { preload: 'auto' });
+        const pb = E('button', { class: 'btn', style: 'position:relative;z-index:6;min-width:170px', onclick: e => { e.stopPropagation(); if (av.paused) av.play().catch(() => {}); else av.pause() } }, '▶ Слушать');
+        av.onplay = () => pb.textContent = '❚❚ Пауза'; av.onpause = () => pb.textContent = '▶ Слушать';
+        mBox.append(E('div', { class: 'center', style: 'margin-bottom:30vh' }, E('div', { style: 'font-size:60px;margin-bottom:16px' }, '🎧'), pb), av);
+        mediaURL(am, sl.adult).then(u => { av.src = u; av.play().catch(() => {}) });
+      } else ms.forEach(m => { const el = mediaEl(m, sl.adult, { controls: false, auto: true }); mBox.append(el); if (m.k === 'vid' && !av) av = el });
+      if (av && av.tagName === 'VIDEO') {
+        av.loop = false;
+        sndBtn = E('button', { class: 'snd', onclick: e => { e.stopPropagation(); av.muted = !av.muted; sndBtn.textContent = av.muted ? '🔇' : '🔊'; if (!av.muted) av.play().catch(() => {}) } }, '🔇');
+      }
       wrapEl.append(mBox, E('div', { class: 'txt' }, s.date ? E('div', { class: 'date rise' }, s.date) : null, E('div', { class: 'c rise', style: 'animation-delay:.3s' }, s.cap || '')));
-      // авто-переход: по длине текста, видео — по длительности
+      if (sndBtn) wrapEl.append(sndBtn);
+      // авто-переход: по длине текста; видео и аудио — по длительности
       const base = 6000 + Math.min(14000, (s.cap || '').length * 55);
       const bar = prog.children[i].firstChild;
-      requestAnimationFrame(() => { bar.style.transition = `width ${base}ms linear`; bar.style.width = '100%' });
-      timer = setTimeout(next, base);
+      if (av) {
+        const me = i; av.classList.add('cur');
+        const go = () => { if (i !== me || !isFinite(av.duration)) return; bar.style.transition = 'none'; bar.style.width = (100 * av.currentTime / av.duration) + '%' };
+        av.ontimeupdate = go; av.onended = () => { if (i === me) next() };
+        timer = setTimeout(() => { if (i === me && (av.paused && av.currentTime === 0)) { /* не стартовало — ждём нажатия */ } }, 100);
+      } else {
+        requestAnimationFrame(() => { bar.style.transition = `width ${base}ms linear`; bar.style.width = '100%' });
+        timer = setTimeout(next, base);
+      }
     };
     const askPw = () => {
       const p = prompt('Второй пароль 😈'); if (!p) return;
