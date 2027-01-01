@@ -559,7 +559,7 @@ const Blocks = {
 .qnav{display:flex;gap:10px;margin-top:12px}.qnav button{flex:1;border-radius:999px;padding:12px 0;font:inherit;font-size:17px;border:1px solid rgba(227,192,122,.6);background:transparent;color:#f3dcae}
 .qnav button.go{background:linear-gradient(135deg,#a3202f,#c23a47);border-color:transparent;color:#fff}
 .qdots{display:flex;justify-content:center;gap:5px;margin-top:10px}.qdots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.3)}.qdots i.on{background:#e3c07a}`));
-    const BGS = ['r5.jpg', 'r10.jpg', 'r15.jpg', 'r11.jpg', 'r12.jpg', 'r18.jpg', 'c15.jpg', 'r16.jpg', 'r14.jpg', 'r13.jpg', 'c14.jpg', 'r9.jpg'];
+    const BGS = ['r5.jpg', 'r18.jpg', 'r10.jpg', 'c15.jpg', 'r16.jpg', 'r13.jpg', 'r15.jpg', 'r14.jpg', 'c16.jpg', 'c14.jpg'];
     const off = (c.n * 3) % BGS.length;
     const tas = b.items.map((q, j) => { const t = E('textarea', { placeholder: 'твой ответ…' }); t.value = saved[j] || ''; t.oninput = () => { saved[j] = t.value; LS.set(key, saved) }; return t });
     const deck = E('div', { class: 'qdeck' }); const bgA = E('div', { class: 'qbg' }); const bgB = E('div', { class: 'qbg', style: 'opacity:0' }); const card = E('div', { class: 'qcard' });
