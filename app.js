@@ -464,6 +464,38 @@ const Blocks = {
       E('img', { src: 'assets/' + src, loading: 'lazy', style: 'width:100%;border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.55);display:block' }),
       E('p', { class: 'cap', style: 'font-size:23px;line-height:1.3;margin-top:14px' }, t))));
   },
+  deck(b) {
+    if (!document.getElementById('dkcss')) document.head.append(E('style', { id: 'dkcss' }, `
+.dk{position:relative;border-radius:18px;overflow:hidden;aspect-ratio:1080/1920;box-shadow:0 10px 40px rgba(0,0,0,.5);margin:6px 0 10px;background:#140306}
+.dks{position:absolute;inset:0;background-size:100% 100%;animation:dkin .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes dkin{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
+.dkbox{position:absolute;display:flex;flex-direction:column;justify-content:center;text-align:center;animation:qup .7s .15s both cubic-bezier(.2,.8,.2,1)}
+@keyframes qup{from{opacity:0;transform:translateY(30px) scale(.97)}to{opacity:1;transform:none}}
+.dkttl{font-family:Marck,cursive;font-size:30px;color:#1a1a1a;margin-bottom:14px;line-height:1.2}
+.dktxt{font-size:19px;line-height:1.45;color:#2a2a2a;white-space:pre-line}
+.dkph{position:absolute;left:0;right:0;top:0;height:72%;background-size:cover;background-position:center top}
+.dkph:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 60%,#140306)}
+.dknav{display:flex;align-items:center;gap:10px;margin:0 0 16px}.dknav button{border-radius:999px;padding:11px 18px;font:inherit;font-size:17px;border:1px solid rgba(227,192,122,.6);background:transparent;color:#f3dcae}
+.dknav button.go{flex:1;background:linear-gradient(135deg,#a3202f,#c23a47);border-color:transparent;color:#fff}
+.dkdots{display:flex;justify-content:center;gap:5px;margin:-4px 0 14px}.dkdots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.25)}.dkdots i.on{background:#e3c07a}`));
+    const box = E('div'), dk = E('div', { class: 'dk' }), nav = E('div', { class: 'dknav' }), dots = E('div', { class: 'dkdots' });
+    box.append(dk, nav, dots);
+    const show = j => {
+      const sl = b.slides[j]; dk.innerHTML = '';
+      const L = sl.box || [14, 12, 72, 76];
+      const bx = E('div', { class: 'dkbox', style: `left:${L[0]}%;top:${L[1]}%;width:${L[2]}%;height:${L[3]}%` });
+      if (sl.photo) { dk.append(E('div', { class: 'dks', style: 'background:#140306' }, E('div', { class: 'dkph', style: `background-image:url(assets/${sl.photo})` }))); }
+      else dk.append(E('div', { class: 'dks', style: `background-image:url(assets/${sl.bg})` }));
+      if (sl.ttl) bx.append(E('div', { class: 'dkttl', style: sl.ttlStyle || '' }, sl.ttl));
+      if (sl.txt) bx.append(E('div', { class: 'dktxt', style: sl.txtStyle || '' }, sl.txt));
+      dk.append(bx);
+      nav.innerHTML = ''; const back = E('button', { onclick: () => show(j - 1) }, '←'); if (!j) back.style.visibility = 'hidden';
+      const last = j === b.slides.length - 1;
+      nav.append(back, E('button', { class: 'go', onclick: () => last ? box.nextElementSibling && box.nextElementSibling.scrollIntoView({ behavior: 'smooth' }) : show(j + 1) }, last ? (b.end || 'Выбрал? 😈') : (sl.btn || 'Дальше →')));
+      dots.innerHTML = ''; b.slides.forEach((_, k) => dots.append(E('i', { class: k === j ? 'on' : '' })));
+    };
+    show(0); return box;
+  },
   image(b) { return E('img', { src: b.src, style: 'width:100%;border-radius:8px;margin:14px 0;box-shadow:0 6px 20px rgba(0,0,0,.5)' }) },
   media(b, c) {
     const ms = b.media || []; const box = E('div');
