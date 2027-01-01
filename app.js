@@ -129,12 +129,13 @@ const GH = {
     log('Подключаюсь…');
     const ref = await GH.api(R + '/git/ref/heads/main'); const head = await GH.api(R + '/git/commits/' + ref.object.sha);
     const tree = []; let k = 0;
-    for (const [p, v] of IO.pending) {
-      log(`Загружаю ${++k}/${IO.pending.size}${(v.size || v.length || 0) > 20e6 ? ' (большой файл, подожди…)' : ''}`);
+    const snap = [...IO.pending], gone = [...IO.removed];
+    for (const [p, v] of snap) {
+      log(`Загружаю ${++k}/${snap.length}${(v.size || v.length || 0) > 20e6 ? ' (большой файл, подожди…)' : ''}`);
       let sha = IO.sha.get(p); if (!sha) { sha = await GH.blob(v); IO.sha.set(p, sha) }
       tree.push({ path: p, mode: '100644', type: 'blob', sha });
     }
-    for (const p of IO.removed) tree.push({ path: p, mode: '100644', type: 'blob', sha: null });
+    for (const p of gone) tree.push({ path: p, mode: '100644', type: 'blob', sha: null });
     log('Публикую…');
     const t = await GH.api(R + '/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: head.tree.sha, tree }) });
     const c = await GH.api(R + '/git/commits', { method: 'POST', body: JSON.stringify({ message: 'update', tree: t.sha, parents: [head.sha] }) });
@@ -144,7 +145,7 @@ const GH = {
       try { const b = await GH.api(R + '/pages/builds/latest'); if (b.commit === c.sha && b.status === 'built') break; if (b.commit === c.sha && b.status === 'errored') throw new Error('ошибка сборки'); } catch (e) { if (/сборки/.test(e.message)) throw e }
       log('Сайт обновляется… (до минуты)');
     }
-    IO.pending.clear(); IO.removed.clear(); IO.sha.clear();
+    for (const [p, v] of snap) if (IO.pending.get(p) === v) { IO.pending.delete(p); IO.sha.delete(p) } for (const p of gone) IO.removed.delete(p);
   },
 };
 const NF = GH;
@@ -614,7 +615,8 @@ const Editor = {
     this.render();
     if (IO.remote && this.dirty) await this.save();  // сразу сохраняем, чтобы ничего не потерялось
   },
-  async save() {
+  save() { const run = () => this._save(); this._q = (this._q || Promise.resolve()).then(run, run); return this._q },
+  async _save() {
     const stop = this.busy('Сохраняю и шифрую…');
     try {
       // отметки для слайдов 18+ (есть ли в них что-то)
