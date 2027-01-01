@@ -265,7 +265,18 @@ function showLogin() {
   };
   fit(); window.onresize = fit;
 }
+if (/[?&](me|edit)\b/.test(location.search)) LS.set('me', true);  // это телефон Ангелины — о её визитах не сообщаем
+async function ping(title, message) {
+  try {
+    if (LS.get('me') || !S.data || !S.data.settings.ntfy) return;
+    const st = S.data.settings; const msg = { topic: st.ntfy, title, message, priority: 3 };
+    if (st.email) msg.email = st.email;
+    let r = await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify(msg) });
+    if (!r.ok && msg.email) { delete msg.email; await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify(msg) }) }
+  } catch {}
+}
 function afterLogin() {
+  try { if (!sessionStorage.getItem('adv_pinged')) { sessionStorage.setItem('adv_pinged', '1'); ping('🎄 Денис открыл календарь', 'Он только что вошёл в календарь (' + new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' }) + ' мск)') } } catch {}
   if (!LS.get('storySeen') && S.data.story && S.data.story.slides.length) Story.play(true); else showGrid();
 }
 
@@ -410,6 +421,7 @@ async function openDay(n) {
   const d = S.data.days[n - 1]; const state = dayState(n);
   if (state === 'soon') return toast('Это окошко ещё готовится ✨ Скоро!');
   if (state === 'locked') return toast(`Терпение 😉 Это письмо откроется ${fmt(dayDate(n))}`);
+  { const seen = LS.get('dpinged', []); if (!seen.includes(n)) { LS.set('dpinged', [...seen, n]); ping('✨ Денис открыл окошко ' + n, '«' + d.title + '»') } }
   petals(false); app.innerHTML = ''; window.scrollTo(0, 0);
   const coverUrl = d.coverMedia ? null : 'assets/' + d.cover;
   const cov = E('div', { class: 'full', style: (coverUrl ? bg(coverUrl, d.adult ? 'linear-gradient(180deg,rgba(0,0,0,.15) 30%,rgba(0,0,0,.9) 70%)' : 'linear-gradient(180deg,rgba(42,5,12,.25),rgba(42,5,12,.15) 40%,rgba(42,5,12,.92) 75%)') : '') + ';background-color:#000' },
