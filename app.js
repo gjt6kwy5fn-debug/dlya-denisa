@@ -500,6 +500,17 @@ const Blocks = {
   media(b, c) {
     const ms = b.media || []; const box = E('div');
     if (!ms.length) { if (S.preview) box.append(E('div', { class: 'cap', style: 'opacity:.6' }, `[${b.slots || 1} пустых слота — добавь в редакторе]`)); return box }
+    if (b.one && ms.length > 1) {
+      if (!document.getElementById('crcss')) document.head.append(E('style', { id: 'crcss' }, `.crs{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:0;margin:14px 0 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}.crs::-webkit-scrollbar{display:none}.crs>div{flex:0 0 100%;scroll-snap-align:center;display:flex;align-items:center;justify-content:center}.crs img,.crs video{max-width:100%;max-height:72vh;border-radius:8px;display:block;box-shadow:0 6px 20px rgba(0,0,0,.5);background:#000}.crn{display:flex;align-items:center;justify-content:center;gap:18px;margin:4px 0 10px}.crn button{background:none;border:1px solid rgba(255,255,255,.35);color:inherit;border-radius:50%;width:44px;height:44px;font-size:20px}.crn button:disabled{opacity:.25}.crn span{min-width:64px;text-align:center;opacity:.8;font-size:15px}`));
+      const sc = E('div', { class: 'crs' }, ms.map(m => E('div', {}, mediaEl(m, c.adult))));
+      const cnt = E('span'), pv = E('button', { onclick: () => go(-1) }, '←'), nx = E('button', { onclick: () => go(1) }, '→');
+      const cur = () => Math.round(sc.scrollLeft / (sc.clientWidth || 1));
+      const upd = () => { const j = cur(); cnt.textContent = (j + 1) + ' / ' + ms.length; pv.disabled = j === 0; nx.disabled = j === ms.length - 1 };
+      const go = d => { sc.querySelectorAll('video').forEach(v => v.pause()); sc.scrollTo({ left: (cur() + d) * sc.clientWidth, behavior: 'smooth' }) };
+      sc.addEventListener('scroll', () => { clearTimeout(sc._t); sc._t = setTimeout(upd, 60) }); upd();
+      box.append(sc, E('div', { class: 'crn' }, pv, cnt, nx)); if (b.cap) box.append(E('div', { class: 'cap' }, b.cap));
+      return box;
+    }
     const g = E('div', { class: 'mgrid n' + Math.min(ms.length, 4) });
     ms.forEach(m => g.append(mediaEl(m, c.adult)));
     box.append(g); if (b.cap) box.append(E('div', { class: 'cap' }, b.cap));
@@ -791,7 +802,7 @@ const Editor = {
       const mv = (dd) => { const t = j + dd; if (t < 0 || t >= blocks.length) return; [blocks[t], blocks[j]] = [blocks[j], blocks[t]]; this.dirty = true; this.render() };
       if (b.t === 'text' || b.t === 'scratch') body.append(this.ta(b, 'v', '', 8));
       if (b.t === 'sealed') body.append(E('label', {}, 'Открыть не раньше'), (() => { const i = E('input', { type: 'date' }); i.value = b.until; i.onchange = () => { b.until = i.value; this.dirty = true }; return i })(), E('label', {}, 'Текст'), this.ta(b, 'v', '', 8));
-      if (b.t === 'media') body.append(E('label', {}, 'Подпись (необязательно)'), this.inp(b, 'cap'), E('label', {}, 'Файлы'), this.picker(b.media, d.adult, b.slots));
+      if (b.t === 'media') body.append(E('label', {}, 'Подпись (необязательно)'), this.inp(b, 'cap'), (() => { const c = E('input', { type: 'checkbox' }); c.checked = !!b.one; c.onchange = () => { b.one = c.checked; this.dirty = true }; return E('label', { class: 'row', style: 'color:#2a1a1c;font-size:15px' }, c, 'Показывать по одной (листать)') })(), E('label', {}, 'Файлы'), this.picker(b.media, d.adult, b.slots));
       if (b.t === 'cards') {
         const sel = E('select', { onchange: () => { b.mode = sel.value; this.dirty = true } }, [['next', 'по порядку'], ['random', 'случайная карточка'], ['flip', 'вопрос → ответ'], ['wheel', 'колесо']].map(([v, t]) => E('option', { value: v, selected: b.mode === v }, t)));
         body.append(E('label', {}, 'Заголовок'), this.inp(b, 'title'), E('label', {}, 'Режим'), sel, E('label', {}, 'Карточки (каждая карточка отделяется строкой ---' + (b.mode === 'flip' ? '; ответ пиши после пустой строки и «— ответ:»' : '') + ')'), this.lines(b, 'items', '\n---\n'));
