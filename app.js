@@ -30,7 +30,7 @@ const rid = () => Array.from(rnd(16), b => b.toString(16).padStart(2, '0')).join
 
 /* ---------- файлы: с сайта (fetch) или из папки на компьютере (редактор) ---------- */
 const IO = {
-  dir: null, remote: false, pending: new Map(), removed: new Set(),
+  dir: null, remote: false, pending: new Map(), removed: new Set(), sha: new Map(),
   async handle(path, create) {
     let h = IO.dir; const parts = path.split('/');
     for (const p of parts.slice(0, -1)) h = await h.getDirectoryHandle(p, { create });
@@ -45,7 +45,7 @@ const IO = {
   },
   async file(path) { if (IO.pending.has(path)) return IO.pending.get(path); return (await IO.handle(path)).getFile() },
   async put(path, data) {
-    if (IO.remote) { IO.pending.set(path, data); IO.removed.delete(path); return }
+    if (IO.remote) { IO.pending.set(path, data instanceof Uint8Array ? new Blob([data]) : data); IO.sha.delete(path); IO.removed.delete(path); return }
     const w = await (await IO.handle(path, true)).createWritable();
     if (data && data.stream) await data.stream().pipeTo(w); else { await w.write(data); await w.close() }
   },
@@ -106,6 +106,16 @@ const GH = {
     let out = ''; for (let i = 0; i < buf.length; i += 0x8000) out += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
     return btoa(out);
   },
+  b64blob(v) {
+    const blob = v instanceof Blob ? v : new Blob([typeof v === 'string' ? enc.encode(v) : v]);
+    return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => { const s = r.result; ok(s.slice(s.indexOf(',') + 1)) }; r.onerror = () => no(r.error || new Error('не удалось прочитать файл')); r.readAsDataURL(blob) });
+  },
+  async blob(v) {
+    const R = '/repos/' + GH.repo();
+    let b64 = await GH.b64blob(v);
+    const body = new Blob(['{"encoding":"base64","content":"', b64, '"}'], { type: 'application/json' }); b64 = null;
+    return (await GH.api(R + '/git/blobs', { method: 'POST', body })).sha;
+  },
   async bigUpload(file, log) {  // видео > 95 МБ — как файл релиза (до 2 ГБ)
     const R = '/repos/' + GH.repo();
     let rel; try { rel = await GH.api(R + '/releases/tags/media') } catch { rel = await GH.api(R + '/releases', { method: 'POST', body: JSON.stringify({ tag_name: 'media', name: 'media' }) }) }
@@ -121,20 +131,20 @@ const GH = {
     const tree = []; let k = 0;
     for (const [p, v] of IO.pending) {
       log(`Загружаю ${++k}/${IO.pending.size}${(v.size || v.length || 0) > 20e6 ? ' (большой файл, подожди…)' : ''}`);
-      const bl = await GH.api(R + '/git/blobs', { method: 'POST', body: JSON.stringify({ content: await GH.b64(v), encoding: 'base64' }) });
-      tree.push({ path: p, mode: '100644', type: 'blob', sha: bl.sha });
+      let sha = IO.sha.get(p); if (!sha) { sha = await GH.blob(v); IO.sha.set(p, sha) }
+      tree.push({ path: p, mode: '100644', type: 'blob', sha });
     }
     for (const p of IO.removed) tree.push({ path: p, mode: '100644', type: 'blob', sha: null });
     log('Публикую…');
     const t = await GH.api(R + '/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: head.tree.sha, tree }) });
     const c = await GH.api(R + '/git/commits', { method: 'POST', body: JSON.stringify({ message: 'update', tree: t.sha, parents: [head.sha] }) });
     await GH.api(R + '/git/refs/heads/main', { method: 'PATCH', body: JSON.stringify({ sha: c.sha }) });
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 20; i++) {
       await new Promise(r => setTimeout(r, 4000));
       try { const b = await GH.api(R + '/pages/builds/latest'); if (b.commit === c.sha && b.status === 'built') break; if (b.commit === c.sha && b.status === 'errored') throw new Error('ошибка сборки'); } catch (e) { if (/сборки/.test(e.message)) throw e }
       log('Сайт обновляется… (до минуты)');
     }
-    IO.pending.clear(); IO.removed.clear();
+    IO.pending.clear(); IO.removed.clear(); IO.sha.clear();
   },
 };
 const NF = GH;
@@ -584,16 +594,17 @@ const Editor = {
         const isV = f.type.startsWith('video') || /\.(mov|mp4|m4v|webm)$/i.test(f.name);
         const isA = f.type.startsWith('audio');
         let entry;
-        if (isV && f.size > 95e6 && IO.remote) {
+        if (isV && f.size > 70e6 && IO.remote) {
           const url = await GH.bigUpload(f, t => { const m = document.querySelector('.busy'); if (m) m.textContent = t });
           entry = { f: url, k: 'vid', raw: true, mime: f.type || 'video/mp4' };
-        } else if (isV && f.size > 60e6) {
+        } else if (isV && f.size > 95e6) {
           const ext = (f.name.match(/\.\w+$/) || ['.mp4'])[0].toLowerCase();
           const path = `media/${rid()}${rid()}${ext}`; await IO.put(path, f);
           entry = { f: path, k: 'vid', raw: true, mime: f.type || 'video/mp4' };
         } else {
-          const bytes = new Uint8Array(await f.arrayBuffer());
-          const path = `media/${rid()}.bin`; await IO.put(path, await seal(adult ? S.dek18 : S.dek, bytes));
+          const path = `media/${rid()}.bin`;
+          { let bytes = new Uint8Array(await f.arrayBuffer()); const sealed = await seal(adult ? S.dek18 : S.dek, bytes); bytes = null; await IO.put(path, sealed) }
+          if (IO.remote) { const m = document.querySelector('.busy'); if (m) m.textContent = `Загружаю файл ${[...files].indexOf(f) + 1}/${files.length}${f.size > 20e6 ? ' (большой, подожди…)' : ''}`; IO.sha.set(path, await GH.blob(IO.pending.get(path))) }
           entry = { f: path, k: isV ? 'vid' : isA ? 'aud' : 'img', mime: f.type || (isV ? 'video/mp4' : 'image/jpeg') };
         }
         list.push(entry);
@@ -601,6 +612,7 @@ const Editor = {
       this.dirty = true;
     } catch (e) { alert('Ошибка: ' + e.message) } finally { stop() }
     this.render();
+    if (IO.remote && this.dirty) await this.save();  // сразу сохраняем, чтобы ничего не потерялось
   },
   async save() {
     const stop = this.busy('Сохраняю и шифрую…');
