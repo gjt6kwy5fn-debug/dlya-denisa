@@ -546,8 +546,37 @@ const Blocks = {
     const key = `ans_${c.n}`; const saved = LS.get(key, {});
     const box = E('div');
     if (b.intro) box.append(E('p', { class: 'it gold', style: 'font-size:18px;text-align:center;margin:8px 0' }, b.intro));
-    const tas = b.items.map((q, j) => { const t = E('textarea', { class: 'ans', placeholder: 'твой ответ…' }); t.value = saved[j] || ''; t.oninput = () => { saved[j] = t.value; LS.set(key, saved) }; box.append(E('div', { class: 'q' }, E('p', {}, `${j + 1}. ${q}`), t)); return t });
+    if (!document.getElementById('qcss')) document.head.append(E('style', { id: 'qcss' }, `
+.qdeck{position:relative;border-radius:22px;overflow:hidden;min-height:560px;box-shadow:0 10px 40px rgba(0,0,0,.5);margin:6px 0 14px}
+.qbg{position:absolute;inset:0;background-size:cover;background-position:center;transition:opacity .6s}
+.qbg:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,2,6,.15),rgba(20,2,6,.35) 45%,rgba(20,2,6,.75))}
+.qcard{position:relative;z-index:1;min-height:560px;display:flex;flex-direction:column;justify-content:flex-end;padding:22px 18px 18px}
+.qin{background:rgba(35,6,12,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(227,192,122,.45);border-radius:18px;padding:18px 16px 14px;animation:qup .55s cubic-bezier(.2,.8,.2,1)}
+@keyframes qup{from{opacity:0;transform:translateY(40px) scale(.96)}to{opacity:1;transform:none}}
+.qnum{font-family:Marck,cursive;color:#e3c07a;font-size:22px;text-align:center;margin-bottom:6px}
+.qtxt{color:#fff5e8;font-size:21px;line-height:1.35;text-align:center;margin:0 0 14px}
+.qin textarea{width:100%;box-sizing:border-box;min-height:96px;border-radius:12px;border:1px solid rgba(227,192,122,.5);background:rgba(255,248,236,.95);padding:10px 12px;font:inherit;font-size:17px;color:#3a0b14}
+.qnav{display:flex;gap:10px;margin-top:12px}.qnav button{flex:1;border-radius:999px;padding:12px 0;font:inherit;font-size:17px;border:1px solid rgba(227,192,122,.6);background:transparent;color:#f3dcae}
+.qnav button.go{background:linear-gradient(135deg,#a3202f,#c23a47);border-color:transparent;color:#fff}
+.qdots{display:flex;justify-content:center;gap:5px;margin-top:10px}.qdots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.3)}.qdots i.on{background:#e3c07a}`));
+    const BGS = ['r5.jpg', 'r10.jpg', 'r15.jpg', 'r11.jpg', 'r12.jpg', 'r18.jpg', 'c15.jpg', 'r16.jpg', 'r14.jpg', 'r13.jpg', 'c14.jpg', 'r9.jpg'];
+    const off = (c.n * 3) % BGS.length;
+    const tas = b.items.map((q, j) => { const t = E('textarea', { placeholder: 'твой ответ…' }); t.value = saved[j] || ''; t.oninput = () => { saved[j] = t.value; LS.set(key, saved) }; return t });
+    const deck = E('div', { class: 'qdeck' }); const bgA = E('div', { class: 'qbg' }); const bgB = E('div', { class: 'qbg', style: 'opacity:0' }); const card = E('div', { class: 'qcard' });
+    deck.append(bgA, bgB, card); box.append(deck);
+    let cur = -1, flip = false;
     const btn = E('button', { class: 'btn' }, 'Отправить ответы 💌');
+    const show = j => {
+      const url = `url(assets/${BGS[(off + j) % BGS.length]})`;
+      if (cur < 0) bgA.style.backgroundImage = url; else { const [on, offEl] = flip ? [bgA, bgB] : [bgB, bgA]; on.style.backgroundImage = url; on.style.opacity = 1; offEl.style.opacity = 0; flip = !flip }
+      cur = j; card.innerHTML = ''; const last = j === b.items.length - 1;
+      const back = E('button', { onclick: () => show(j - 1) }, '←'); if (j === 0) back.style.visibility = 'hidden';
+      const nx = last ? btn : E('button', { class: 'go', onclick: () => show(j + 1) }, 'Дальше →');
+      if (last) { btn.className = 'go'; btn.style.cssText = 'flex:2' }
+      card.append(E('div', { class: 'qin' }, E('div', { class: 'qnum' }, `Вопрос ${j + 1} из ${b.items.length}`), E('p', { class: 'qtxt' }, b.items[j]), tas[j],
+        E('div', { class: 'qnav' }, back, nx), E('div', { class: 'qdots' }, b.items.map((_, k) => E('i', { class: k === j ? 'on' : '' })))));
+    };
+    show(0);
     btn.onclick = async () => {
       if (!tas.some(t => t.value.trim())) return toast('Напиши хотя бы один ответ 🙂');
       const text = `💌 Письмо ${c.n}: ${S.data.days[c.n - 1].title}\n\n` + b.items.map((q, j) => `${j + 1}. ${q}\n→ ${tas[j].value.trim() || '—'}`).join('\n\n');
@@ -561,7 +590,7 @@ const Blocks = {
         if (!r.ok) throw 0; LS.set(key + '_sent', true); btn.textContent = 'Отправлено ❤️'; toast('Ответы улетели ко мне 💌 Спасибо!');
       } catch { btn.disabled = false; btn.textContent = 'Отправить ответы 💌'; toast('Нет интернета? Попробуй ещё раз') }
     };
-    box.append(btn); return box;
+    return box;
   },
 };
 
