@@ -431,7 +431,7 @@ async function openDay(n) {
       E('div', { class: 'h1 rise', style: 'animation-delay:.2s' }, d.title),
       E('div', { class: 'sub rise', style: 'animation-delay:.5s;font-size:19px;line-height:1.35' }, d.phrase || ''),
       E('button', { class: 'btn rise' + (d.adult ? ' red' : ''), style: 'animation-delay:.9s;margin-top:22px', onclick: () => go() }, 'Открыть письмо')));
-  if (d.coverMedia) mediaURL(d.coverMedia, false).then(u => cov.style.backgroundImage = `linear-gradient(180deg,rgba(42,5,12,.2),rgba(42,5,12,.92) 75%),url(${u})`);
+  if (d.coverMedia) mediaURL(d.coverMedia, false).then(u => { const im = new Image(); im.onload = () => { const h = Math.min(100, cov.clientWidth * im.naturalHeight / im.naturalWidth / (cov.clientHeight || 1) * 100); Object.assign(cov.style, { backgroundImage: `linear-gradient(180deg,rgba(0,0,0,0) ${Math.max(0, h - 18)}%,#000 ${h}%),url(${u})`, backgroundSize: '100% 100%,100% auto', backgroundPosition: 'top', backgroundRepeat: 'no-repeat' }) }; im.src = u });
   app.append(cov);
   const go = async () => {
     const op = LS.get('opened', []); if (!op.includes(n)) { op.push(n); LS.set('opened', op) }
